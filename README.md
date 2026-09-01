@@ -26,7 +26,7 @@
 ## 一、特性
 
 - **接口服务树**：配置驱动生成 `$api.xxx()`，支持命名空间无限嵌套、restful 路径
-- **请求缓存**：内存 + 本地存储双缓存，`throttle`/`debounce` 两种模式，并发去重（同参数并发只发一次请求）
+- **请求缓存**：内存 + 本地存储双缓存，`throttle`/`debounce` 两种模式，并发去重（同参数并发只发一次请求），默认数据深拷贝隔离（消费侧改数据不污染缓存）
 - **Mock**：dev 模式拦截接口，支持正则匹配、模拟时长、函数动态数据
 - **环境重写**：按正则把 baseUrl 重写到目标环境
 - **本地代理**：H5 dev 环境可走本地代理（`devWebProxy`），避免跨域，目标地址写入请求头供代理转发，见[本地代理](#112-本地代理-devwebproxy)
@@ -123,35 +123,36 @@ try {
 
 > 标记说明：`◆` 实例独有字段；`➤` 与请求参数相同的字段（作为全局默认值，可被请求级覆盖，见[请求参数](#五请求参数request-options)）。
 
-| 字段                    | 类型                                      | 默认值   | 说明                                                                                           |
-| ----------------------- | ----------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| ◆ `apiConfig`           | `array \| function`                       | `[]`     | 接口配置，函数形式用于动态生成                                                                 |
-| ◆ `rewriteConfig`       | `array \| function`                       | `[]`     | 环境重写配置，见[环境重写](#十一环境重写-rewrite)                                              |
-| ◆ `mockConfig`          | `array \| function`                       | `[]`     | Mock 配置，见[Mock 机制](#十mock-机制)                                                         |
-| ◆ `presetErrorConfig`   | `object \| function`                      | `{}`     | 预置错误配置，与内置默认**浅合并**，见[错误处理](#九错误处理机制)                              |
-| ◆ `beforeRequest`       | `function`                                | -        | 请求前钩子（置 `ctx.abort = true` 可中止请求）                                                 |
-| ◆ `requestSuccess`      | `function`                                | -        | 请求成功钩子（2xx）                                                                            |
-| ◆ `requestFail`         | `function`                                | -        | 请求失败钩子                                                                                   |
-| ◆ `beforePrintRequest`  | `function`                                | -        | 打印前钩子（请求收尾、打印日志前调用）                                                         |
-| ◆ `requestComplete`     | `function`                                | -        | 请求完成钩子（成功/失败都会调用）                                                              |
-| ◆ `customRequestFields` | `object`                                  | -        | 自定义请求字段默认值，优先级：请求级 > 自定义 > 实例                                           |
-| ➤ `baseUrl`             | `string \| function`                      | `''`     | 基础路径，函数形式用于动态获取                                                                 |
-| ➤ `apiUrl`              | `string`                                  | `''`     | 接口路径：`url` 无值时与 `baseUrl` 拼接成 url                                                  |
-| ➤ `url`                 | `string`                                  | `''`     | 完整请求路径：有值则直接使用（优先级最高，不再拼接 baseUrl）；无值则按 `baseUrl + apiUrl` 拼接 |
-| ➤ `header`              | `object`                                  | `{}`     | 默认请求头                                                                                     |
-| ➤ `data`                | `object`                                  | `{}`     | 默认 body 参数                                                                                 |
-| ➤ `params`              | `object`                                  | `{}`     | 默认 url 参数                                                                                  |
-| ➤ `restful`             | `object`                                  | `{}`     | 默认 restful 参数                                                                              |
-| ➤ `method`              | `string`                                  | `'get'`  | 默认请求方法                                                                                   |
-| ➤ `timeout`             | `number`                                  | -        | 请求超时（毫秒），透传 `uni.request`                                                           |
-| ➤ `loading`             | `boolean \| string \| object \| function` | `false`  | 默认 Loading 配置                                                                              |
-| ➤ `confirm`             | `boolean \| string \| object \| function` | `false`  | 默认确认框配置                                                                                 |
-| ➤ `successTip`          | `boolean \| string \| object \| function` | `false`  | 默认成功提示配置                                                                               |
-| ➤ `errorTip`            | `boolean \| string \| object \| function` | `true`   | 默认失败提示配置                                                                               |
-| ➤ `cache`               | `boolean \| object`                       | `false`  | 默认缓存配置                                                                                   |
-| ➤ `print`               | `boolean`                                 | `false`  | 是否打印请求日志（dev 生效）                                                                   |
-| ➤ `devWebProxy`         | `boolean`                                 | `true`   | H5 dev 环境是否走本地代理                                                                      |
-| ➤ `original`            | `string`                                  | `"none"` | 返回结果控制：`none`/`all`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定)             |
+| 字段                      | 类型                                      | 默认值  | 说明                                                                                                   |
+| ------------------------- | ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| ◆ `apiConfig`             | `array \| function`                       | `[]`    | 接口配置，函数形式用于动态生成                                                                         |
+| ◆ `rewriteConfig`         | `array \| function`                       | `[]`    | 环境重写配置，见[环境重写](#十一环境重写-rewrite)                                                      |
+| ◆ `mockConfig`            | `array \| function`                       | `[]`    | Mock 配置，见[Mock 机制](#十mock-机制)                                                                 |
+| ◆ `presetErrorConfig`     | `object \| function`                      | `{}`    | 预置错误配置，与内置默认**浅合并**，见[错误处理](#九错误处理机制)                                      |
+| ◆ `defaultPopupConfig`    | `object`                                  | 见下文  | 弹窗基线默认（`loading`/`confirm`/`successTip`/`errorTip`），与内置默认**按子键浅合并**                |
+| ◆ `beforeRequest`         | `function`                                | -       | 请求前钩子（置 `ctx.abort = true` 可中止请求）                                                         |
+| ◆ `requestSuccess`        | `function`                                | -       | 请求成功钩子（2xx）                                                                                    |
+| ◆ `requestFail`           | `function`                                | -       | 请求失败钩子                                                                                           |
+| ◆ `beforePrintRequest`    | `function`                                | -       | 打印前钩子（请求收尾、打印日志前调用）                                                                 |
+| ◆ `requestComplete`       | `function`                                | -       | 请求完成钩子（成功/失败都会调用）                                                                      |
+| ◆ `customRequestDefaults` | `object`                                  | -       | 自定义请求默认值，优先级：请求级 > 自定义 > 实例                                                       |
+| ➤ `baseUrl`               | `string \| function`                      | `''`    | 基础路径，函数形式用于动态获取                                                                         |
+| ➤ `apiUrl`                | `string`                                  | `''`    | 接口路径：`url` 无值时与 `baseUrl` 拼接成 url                                                          |
+| ➤ `url`                   | `string`                                  | `''`    | 完整请求路径：有值则直接使用（优先级最高，不再拼接 baseUrl）；无值则按 `baseUrl + apiUrl` 拼接         |
+| ➤ `header`                | `object`                                  | `{}`    | 默认请求头                                                                                             |
+| ➤ `data`                  | `object`                                  | `{}`    | 默认 body 参数                                                                                         |
+| ➤ `params`                | `object`                                  | `{}`    | 默认 url 参数                                                                                          |
+| ➤ `restful`               | `object`                                  | `{}`    | 默认 restful 参数                                                                                      |
+| ➤ `method`                | `string`                                  | `'get'` | 默认请求方法                                                                                           |
+| ➤ `timeout`               | `number`                                  | -       | 请求超时（毫秒），透传 `uni.request`                                                                   |
+| ➤ `loading`               | `boolean \| string \| object \| function` | `false` | 默认 Loading 配置                                                                                      |
+| ➤ `confirm`               | `boolean \| string \| object \| function` | `false` | 默认确认框配置                                                                                         |
+| ➤ `successTip`            | `boolean \| string \| object \| function` | `false` | 默认成功提示配置                                                                                       |
+| ➤ `errorTip`              | `boolean \| string \| object \| function` | `true`  | 默认失败提示配置                                                                                       |
+| ➤ `cache`                 | `boolean \| object`                       | `false` | 默认缓存配置                                                                                           |
+| ➤ `print`                 | `boolean`                                 | `false` | 是否打印请求日志（dev 生效）                                                                           |
+| ➤ `devWebProxy`           | `boolean`                                 | `true`  | H5 dev 环境是否走本地代理                                                                              |
+| ➤ `original`              | `boolean \| string`                       | `true`  | 返回结果控制（何时取原始响应）：`true`/`false`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
 
 > `baseUrl`、`apiConfig`、`rewriteConfig`、`mockConfig`、`presetErrorConfig` 支持函数惰性求值，适合"登录后动态拼接地址""按环境动态取配置"等场景。
 
@@ -206,7 +207,7 @@ const order = await $api.getOrderDetail({
 
 ### 4.4 接口重名
 
-接口名或命名空间重名时，后定义的同名项会被忽略，并在控制台打印警告（仅 dev）。
+接口名或命名空间的唯一性范围为**同一命名空间（同级）下**，不同命名空间下允许同名。同级的重名项后定义的会被忽略，并在控制台打印警告（仅 dev），警告中的名称为含命名空间的全路径（如 `agency.user.getValue`），可直接定位冲突配置。
 
 ---
 
@@ -247,6 +248,7 @@ cache: {
   expireAt: 1740000000000, // 过期时间戳
   mode: 'throttle',    // 'throttle' 命中不重置过期 | 'debounce' 命中重置过期
   persist: true,       // 持久化到本地存储，冷启动后自动恢复
+  clone: true,         // 缓存数据深拷贝隔离，默认 true；见 7.5 数据隔离
 }
 ```
 
@@ -310,11 +312,11 @@ errorTip: {
 
 ### 5.7 其他
 
-| 字段          | 类型      | 默认     | 说明                                                                               |
-| ------------- | --------- | -------- | ---------------------------------------------------------------------------------- |
-| `print`       | `boolean` | `false`  | 请求打印开关                                                                       |
-| `original`    | `string`  | `"none"` | 返回结果控制：`none`/`all`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
-| `devWebProxy` | `boolean` | `true`   | H5 dev 环境走本地代理                                                              |
+| 字段          | 类型                | 默认    | 说明                                                                                                   |
+| ------------- | ------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `print`       | `boolean`           | `false` | 请求打印开关                                                                                           |
+| `original`    | `boolean \| string` | `true`  | 返回结果控制（何时取原始响应）：`true`/`false`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
+| `devWebProxy` | `boolean`           | `true`  | H5 dev 环境走本地代理                                                                                  |
 
 ---
 
@@ -415,6 +417,7 @@ requestComplete: ({ response }) => {
 - **并发去重**：相同缓存 id 的请求并发时，后到的请求**不发网络请求**，等待首个请求完成后直接复用结果（节流）。
 - **失败不缓存**：请求失败不会写入缓存，pending 状态清除，下次重新发起。
 - **持久化**：`persist: true` 时成功结果写入本地存储，冷启动后自动恢复，并按剩余时间重排过期。
+- **数据隔离**：写入缓存与命中缓存时对响应数据做深拷贝（`clone: false` 可关闭），消费侧修改返回数据不会污染缓存，详见[7.5 数据隔离](#75-数据隔离)。
 
 ### 7.2 缓存 id
 
@@ -447,6 +450,29 @@ UniXRequest.clearCacheById("myCacheId"); // 清单个（内存 + 本地）
 UniXRequest.clearCacheByClass("userInfo"); // 按类名批量清
 UniXRequest.clearAllCache(); // 清空所有
 ```
+
+### 7.5 数据隔离（clone）
+
+默认（`clone: true`）下，缓存数据在**写入时**和**命中时**各做一次深拷贝，并发等待的请求也各自拿到独立副本：
+
+```js
+const list = await $api.getList({ cache: { expire: 30000 } });
+list.push(newItem); // 只改本次返回的副本，缓存数据不受影响
+
+const list2 = await $api.getList({ cache: { expire: 30000 } }); // 命中缓存，数据仍是干净的
+```
+
+这保证了一个常见的坑：页面拿到数据后随手增删改（`list.push` / 对象赋值），不会把缓存改成脏数据，后续命中缓存的请求拿到的永远是原始数据。
+
+**大 payload 场景可关闭**：数据体量大（数百 KB 以上）或命中频率极高时，深拷贝开销可能可感（低端真机 MB 级数据克隆可达秒级），可显式关闭：
+
+```js
+cache: { expire: 30000, clone: false }
+```
+
+关闭后缓存数据引用直传、零克隆开销，但**只读契约**生效——消费侧修改返回数据会直接污染缓存，请确保业务代码不对缓存返回值做原地修改（需要可变数据时自行拷贝，如 `[...list]`）。
+
+> 查询类 API（`getCacheById` / `getCacheByClass`）返回的内存条目始终为深拷贝副本，不受 `clone: false` 影响（公开查询无请求级配置上下文）。
 
 ---
 
@@ -561,6 +587,8 @@ mockConfig: [
 }
 ```
 
+**数据隔离**：命中的 mock 响应数据为深拷贝副本（静态数据与函数返回值均如此），消费侧修改返回数据不会污染 mockConfig 源数据，同 mock 的后续请求拿到的仍是原始数据。
+
 **快速复制 mock**：dev 模式打开请求打印面板，`CopyMock` 里是现成的 mock 配置，可直接粘贴使用。
 
 ---
@@ -650,14 +678,14 @@ vite 项目可参考 `server.proxy` 或同类中间件实现。
 
 ### 13.2 返回值约定
 
-`original` 控制 resolve/reject 的内容（默认 `"none"`）：
+`original` 控制 resolve/reject 的内容，值表示"何时取原始响应"（默认 `true`）：
 
 | `original`     | 成功 resolve    | 失败 reject     |
 | -------------- | --------------- | --------------- |
-| `none`（默认） | 整个 `response` | 整个 `response` |
-| `all`          | `response.data` | `response.data` |
-| `success`      | `response.data` | 整个 `response` |
-| `error`        | 整个 `response` | `response.data` |
+| `true`（默认） | 整个 `response` | 整个 `response` |
+| `false`        | `response.data` | `response.data` |
+| `success`      | 整个 `response` | `response.data` |
+| `error`        | `response.data` | 整个 `response` |
 
 **注意**：失败时 reject 的是业务数据而非 Error 对象，请用 `try/catch` 或 `.catch` 处理，不要依赖 `error.message`。
 
@@ -803,7 +831,7 @@ src/uni-x-request/
 ## 十六、常见问题 FAQ
 
 **Q1：失败时 reject 的不是 Error，拿不到 error.message？**
-失败 reject 的内容由 `original` 决定：默认 `"none"` 取整个 `response`（含 `errCode`/`errMsg`）；若设 `"all"` 则只取 `response.data`（不含错误码/文案）。要稳定拿到错误码/文案，可设 `original: "error"`（失败取整个 response），或开启 `print` 看打印日志。
+失败 reject 的内容由 `original` 决定：默认 `true` 取整个 `response`（含 `errCode`/`errMsg`）；若设 `false` 则只取 `response.data`（不含错误码/文案）。要稳定拿到错误码/文案，可设 `original: "error"`（失败取整个 response），或开启 `print` 看打印日志。
 
 **Q2：请求取消了还会弹"系统异常"？**
 不会。取消/中止的请求会 reject 裸字符串 `"Request aborted"`，不进入错误提示流程，不弹任何提示。

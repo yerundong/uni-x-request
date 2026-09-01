@@ -120,10 +120,70 @@ const isValidNum = (value) => typeof value === "number" && !Number.isNaN(value);
 const pick = (obj, keys) => {
   const res = {};
   for (const key of keys) {
-    if (isUndef(obj[key])) continue;
-    res[key] = obj[key];
+    const v = obj[key];
+    if (v !== undefined) res[key] = v;
   }
   return res;
+};
+
+/**
+ * @description 从对象中排除指定键，返回其余键值对的新对象（与 pick 互补）
+ * @param {object} obj 目标对象
+ * @param {array} keys 要排除的键
+ * @returns {object} 排除后的新对象
+ */
+const omit = (obj, keys) => {
+  const res = { ...obj };
+  for (const key of keys) {
+    delete res[key];
+  }
+  return res;
+};
+
+/**
+ * @description 深拷贝（保留 getter/setter 语义；函数按引用共享；支持循环引用）
+ * @param {any} obj 目标数据
+ * @param {WeakMap} [seen] 循环引用记录（内部用）
+ * @returns {any} 拷贝后的数据
+ */
+const deepClone = (obj, seen = new WeakMap()) => {
+  if (obj === null || typeof obj !== "object") return obj;
+  if (typeof obj === "function") return obj; // 函数共享，不克隆
+  if (seen.has(obj)) return seen.get(obj); // 循环引用兜底
+  if (obj instanceof Date) return new Date(obj);
+  if (obj instanceof RegExp) return new RegExp(obj);
+
+  const copy = Array.isArray(obj) ? [] : {};
+  seen.set(obj, copy);
+  const descriptors = Object.getOwnPropertyDescriptors(obj);
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const desc = descriptors[key];
+    if ("get" in desc || "set" in desc) {
+      // 访问器：原样搬描述符，保留 getter/setter 语义
+      Object.defineProperty(copy, key, desc);
+    } else {
+      // 数据属性：深克隆值
+      copy[key] = deepClone(desc.value, seen);
+    }
+  }
+  return copy;
+};
+
+/**
+ * @description 按描述符把 sources 的属性定义到 object 上，保留 getter/setter 语义
+ * @param {object} object 目标对象
+ * {object|null|undefined} sources 源对象（可为多个）
+ * @returns {object} 目标对象
+ */
+const defineProperties = (object, ...sources) => {
+  for (const source of sources) {
+    if (!source) continue; // 对齐 Object.assign：忽略 null/undefined
+    const descriptors = Object.getOwnPropertyDescriptors(source);
+    for (const key of Object.keys(descriptors)) {
+      Object.defineProperty(object, key, descriptors[key]);
+    }
+  }
+  return object;
 };
 
 /**
@@ -219,29 +279,28 @@ const printRequest = ({ request, response }) => {
 
 /**
  * @description 递归构建 api 服务树：支持命名空间无限嵌套
- * @param {array} config 接口配置
  * @param {object} instance 请求实例（提供 request / getUrl 方法）
  * @returns {object} api 服务树
  */
-const buildApiService = (config, instance) => {
+const buildApiService = (instance) => {
   const apiServ = {};
 
   // 绑定实例方法，避免脱绑调用丢失 this（request/getUrl 内部都依赖实例上下文）
-  const { request, getUrl } = instance;
+  const { apiConfig, request, getUrl } = instance;
   const requestBound = request.bind(instance);
   const getUrlBound = getUrl.bind(instance);
 
   // path 记录命名空间路径（如 "valueOf"），用于生成接口全名（如 "valueOf.getValueByKey1"）
-  const buildService = (config, target, path = "") => {
-    for (const item of config) {
+  const buildService = (apiConfig, target, path = "") => {
+    for (const item of apiConfig) {
       const { name, namespace, children } = item;
 
       // 命名空间分组
       if (isValidStr(namespace)) {
         if (target[namespace] !== undefined) {
           !isRelease &&
-            console.warn(
-              `[uni-x-request] 接口命名空间 "${namespace}" 重名，已忽略本次定义`,
+            console.error(
+              `[uni-x-request] 接口命名空间 "${namespace}" 重名，请调整！`,
             );
           continue;
         }
@@ -260,8 +319,8 @@ const buildApiService = (config, instance) => {
       if (isValidStr(name)) {
         if (target[name] !== undefined) {
           !isRelease &&
-            console.warn(
-              `[uni-x-request] 接口方法 "${name}" 重名，已忽略本次定义`,
+            console.error(
+              `[uni-x-request] 接口方法 "${path ? `${path}.${name}` : name}" 重名，请调整！`,
             );
           continue;
         }
@@ -286,7 +345,7 @@ const buildApiService = (config, instance) => {
     }
   };
 
-  buildService(config, apiServ);
+  buildService(apiConfig, apiServ);
   return apiServ;
 };
 
@@ -310,6 +369,9 @@ export {
   isFunc,
   isValidNum,
   pick,
+  omit,
+  deepClone,
+  defineProperties,
   checkNetwork,
   printRequest,
   buildApiService,

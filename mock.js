@@ -1,4 +1,4 @@
-import { isDev, isArr, isFunc } from "./utils";
+import { isDev, isArr, isFunc, deepClone } from "./utils";
 
 /**
  * @description 处理 mock 请求
@@ -38,10 +38,10 @@ const getMockResponse = async (request, mockConfig) => {
   // 未命中任何 mock 配置
   if (!mockHitConfig) return;
 
-  // data 支持函数形式动态生成
-  mockHitConfig.data = isFunc(mockHitConfig.data)
-    ? mockHitConfig.data()
-    : mockHitConfig.data;
+  // 深拷贝，避免消费者修改响应数据污染 mock 配置，导致同 mock 的后续请求返回脏数据
+  mockHitConfig.data = deepClone(
+    isFunc(mockHitConfig.data) ? mockHitConfig.data() : mockHitConfig.data,
+  );
 
   // 剥离 mock 配置的控制字段（enable），避免混入响应数据
   const mockResponse = { ...mockHitConfig, mockHit: true };

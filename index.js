@@ -9,7 +9,10 @@ import {
   checkNetwork,
   isFunc,
   pick,
+  omit,
   sleep,
+  deepClone,
+  defineProperties,
 } from "./utils";
 import { getMockResponse } from "./mock";
 import { handleUrl } from "./url";
@@ -43,10 +46,9 @@ import {
   setErrorMessageByPresetCode,
 } from "./message";
 import {
+  ONLY_INSTANCE_FIELDS,
   UNI_REQUEST_FIELDS,
-  REQUEST_FIELDS,
   DEFAULT_INSTANCE_CONFIG,
-  DEFAULT_PRESET_ERROR_CONFIG,
   DEFAULT_RESPONSE,
 } from "./enum";
 
@@ -57,68 +59,36 @@ import {
  * @param {array} options.rewriteConfig 重写配置
  * @param {array} options.mockConfig mock 配置
  * @param {array} options.presetErrorConfig 预设错误配置
- * @param {object} options.customRequestFields 自定义请求字段配置
- * @param 其他字段请参考 request 方法入参的字段说明
+ * @param {object} options.defaultPopupConfig 弹窗基线默认（loading/confirm/successTip/errorTip）
+ * @param {boolean} [options.devWebProxy=true] 是否开启开发环境网页平台代理请求
+ * @param 以上是实例专有配置，其余字段请参考 request 方法的入参字段说明
  */
 class UniXRequest {
   constructor(options) {
-    // 将默认配置、参数配置合并到实例上
-    // 注意：有些需要惰性求值的字段在私有 getter 里二次处理
-    Object.assign(this, DEFAULT_INSTANCE_CONFIG, options);
+    // 默认配置为纯数据对象，直接赋值合并
+    Object.assign(this, deepClone(DEFAULT_INSTANCE_CONFIG));
+
+    // defineProperties 合并，可保留 getter/setter 语义
+    // 预设错误配置不覆盖合并，改用附加合并
+    const { presetErrorConfig, ...options_ } = deepClone(options);
+    defineProperties(this, options_);
+    defineProperties(this.presetErrorConfig, presetErrorConfig);
+    console.log("✅ this", this);
   }
 
   // 并发请求的 loading 计数，归零才隐藏全局 loading
   #loadingCount = 0;
 
-  // 基础路径 getter
-  get #baseUrl() {
-    const baseUrl = this.baseUrl;
-    return isFunc(baseUrl) ? baseUrl() : baseUrl;
-  }
-
-  // 接口配置 getter
-  get #apiConfig() {
-    const apiConfig = this.apiConfig;
-    return isFunc(apiConfig) ? apiConfig() : apiConfig;
-  }
-
   // 获取 api 服务
   getApiService() {
-    const apiConfig = this.#apiConfig;
-    return buildApiService(apiConfig, this);
+    return buildApiService(this);
   }
 
-  // 重写配置 getter
-  get #rewriteConfig() {
-    const rewriteConfig = this.rewriteConfig;
-    return isFunc(rewriteConfig) ? rewriteConfig() : rewriteConfig;
-  }
-
-  // mock 配置项 getter
-  get #mockConfig() {
-    const mockConfig = this.mockConfig;
-    return isFunc(mockConfig) ? mockConfig() : mockConfig;
-  }
-
-  // 预设错误配置 getter
-  get #presetErrorConfig() {
-    const presetErrorConfig = this.presetErrorConfig;
-    const pec = isFunc(presetErrorConfig)
-      ? presetErrorConfig()
-      : presetErrorConfig;
-    return { ...DEFAULT_PRESET_ERROR_CONFIG, ...pec };
-  }
-
-  // 合并请求配置：实例配置+自定义请求字段默认值+请求配置
+  // 合并请求配置：实例配置+自定义请求默认值+请求配置
   #mergeRequestOptions(requestOptions) {
-    const instanceOptions = pick(this, REQUEST_FIELDS);
-    const customRequestFields = this.customRequestFields || {};
-    return Object.assign(
-      {},
-      instanceOptions,
-      customRequestFields,
-      requestOptions,
-    );
+    const instanceOptions = omit(this, ONLY_INSTANCE_FIELDS);
+    console.log("❤️ instanceOptions", instanceOptions);
+    return Object.assign({}, deepClone(instanceOptions), requestOptions);
   }
 
   /**
@@ -188,12 +158,14 @@ class UniXRequest {
     const request = this.#mergeRequestOptions(options);
     const {
       request: { url },
-    } = handleUrl({
-      request,
-      response: {},
-      rewriteConfig: this.#rewriteConfig,
-      baseUrl: this.#baseUrl,
-    });
+    } = handleUrl(
+      {
+        request,
+        response: {},
+      },
+      this.rewriteConfig,
+      this.devWebProxy,
+    );
     return url;
   }
 
@@ -231,12 +203,15 @@ class UniXRequest {
 
     // 请求成功
     if (isSuccess) {
-      const response = await handleSuccessTip(ctx);
+      const response = await handleSuccessTip(ctx, this.defaultPopupConfig);
       ctx.response = response;
     }
     // 请求失败
     else {
-      const { errorMessage, response } = await handleErrorTip(ctx);
+      const { errorMessage, response } = await handleErrorTip(
+        ctx,
+        this.defaultPopupConfig,
+      );
       ctx.errorMessage = errorMessage;
       ctx.response = response;
     }
@@ -260,14 +235,15 @@ class UniXRequest {
       await this.requestComplete(ctx);
     }
 
-    // 处理实际请求结果：original 控制取 data 还是整个响应
-    const original = ctx.request.original || "none";
-    // 判断是否取 data
-    const isTakeData =
-      original === "all" ||
+    // 处理实际请求结果：original 控制何时取原始响应（其余取 data）
+    // 注意 false 是合法值（全取 data），兜底必须用 ?? 而非 ||
+    const original = ctx.request.original ?? true;
+    // 判断是否取原始响应
+    const isTakeOriginal =
+      original === true ||
       (original === "success" && isSuccess) ||
       (original === "error" && !isSuccess);
-    const actualResponse = isTakeData ? ctx.response.data : ctx.response;
+    const actualResponse = isTakeOriginal ? ctx.response : ctx.response.data;
     return isSuccess
       ? Promise.resolve(actualResponse)
       : Promise.reject(actualResponse);
@@ -276,10 +252,10 @@ class UniXRequest {
   /**
    * 请求方法
    * @param {object} options 请求配置
-   * * @param {string} [options.method='get'] 请求类型
    * * @param {string} options.url 完整请求路径。若无值，会根据 baseUrl 和 apiUrl 参数拼接；若有值，会直接使用该值。
    * * @param {string} options.baseUrl 请求基础路径
    * * @param {string} options.apiUrl 请求接口路径
+   * * @param {string} [options.method='get'] 请求类型
    * * @param {object} [options.header] 头部信息
    * * @param {number} [options.timeout] 请求延时
    * * @param {number} [options.responseType] 响应的数据类型，支持text/arraybuffer/json
@@ -287,9 +263,8 @@ class UniXRequest {
    * * @param {object} [options.params] url参数
    * * @param {object} [options.restful] restful参数
    * * @param {boolean} [options.print=false] 是否打印请求日志
-   * * @param {string} [options.original="none"] 返回结果控制：none-全部取原始响应；all-全部取data；success-成功取data失败取原始响应；error-成功取原始响应失败取data
-   * * @param {boolean} [options.devWebProxy=true] 是否开启开发环境网页平台代理请求
-   * * @param {boolean|object} [options.cache=false] 请求缓存配置
+   * * @param {boolean|string} [options.original=true] 返回结果控制（何时取原始响应，其余取data）：true-全部取原始响应；false-全部取data；success-成功取原始响应，失败取data；error-成功取data，失败取原始响应
+   * * @param {boolean|object} [options.cache=false] 请求缓存配置（对象时支持 clone 选项，默认 true 深拷贝隔离缓存数据；大 payload 性能敏感场景可设 clone: false 关闭，此时缓存数据为引用直传，消费侧修改会污染缓存，需只读使用）
    * * @param {boolean|string|object} [options.loading=false] 请求 loading 配置
    * * @param {boolean|string|object} [options.confirm=false] 请求前询问确认配置
    * * @param {object|string|function} [options.successTip=false] 请求成功提示配置
@@ -320,7 +295,7 @@ class UniXRequest {
       setErrorMessageByPresetKey: (key) => {
         ctx.errorMessage = setErrorMessageByPresetKey(
           key,
-          this.#presetErrorConfig,
+          this.presetErrorConfig,
           ctx.errorMessage,
         );
       },
@@ -328,7 +303,7 @@ class UniXRequest {
       setErrorMessageByPresetCode: (code) => {
         ctx.errorMessage = setErrorMessageByPresetCode(
           code,
-          this.#presetErrorConfig,
+          this.presetErrorConfig,
           ctx.errorMessage,
         );
       },
@@ -337,7 +312,7 @@ class UniXRequest {
     // 初始化默认错误信息
     ctx.errorMessage = setErrorMessageByPresetKey(
       "default",
-      this.#presetErrorConfig,
+      this.presetErrorConfig,
       ctx.errorMessage,
     );
 
@@ -363,7 +338,7 @@ class UniXRequest {
     ctx.response = Object.assign({}, DEFAULT_RESPONSE);
 
     // 请求前弹窗确认
-    const confirm = await handleConfirm(ctx);
+    const confirm = await handleConfirm(ctx, this.defaultPopupConfig);
     if (!confirm) {
       ctx.abort = true;
       return this.#returnRequest(ctx);
@@ -375,8 +350,8 @@ class UniXRequest {
     // 处理请求 url
     const { request, response } = handleUrl(
       ctx,
-      this.#rewriteConfig,
-      this.#baseUrl,
+      this.rewriteConfig,
+      this.devWebProxy,
     );
     ctx.request = request;
     ctx.response = response;
@@ -388,13 +363,13 @@ class UniXRequest {
     }
 
     // 假性请求1：mock
-    const mockResponse = await getMockResponse(ctx.request, this.#mockConfig);
+    const mockResponse = await getMockResponse(ctx.request, this.mockConfig);
     // 若存在 mock 数据, 则拦截请求，直接响应 mock 数据
     if (mockResponse) {
       ctx.response = mockResponse;
       // mock 配置了模拟时长时，展示 loading 并等待，模拟真实请求的加载体验
       if (mockResponse.duration > 0) {
-        ctx.loading = await handleShowLoading(ctx);
+        ctx.loading = await handleShowLoading(ctx, this.defaultPopupConfig);
         if (ctx.loading) this.#loadingCount++;
         const slice = 100;
         for (let waited = 0; waited < mockResponse.duration; waited += slice) {
@@ -429,7 +404,7 @@ class UniXRequest {
         if (!waitResponse.status) {
           ctx.errorMessage = setErrorMessageByPresetCode(
             String(waitResponse.statusCode),
-            this.#presetErrorConfig,
+            this.presetErrorConfig,
             ctx.errorMessage,
           );
         }
@@ -449,14 +424,14 @@ class UniXRequest {
     } catch {
       ctx.errorMessage = setErrorMessageByPresetKey(
         "noNetwork",
-        this.#presetErrorConfig,
+        this.presetErrorConfig,
         ctx.errorMessage,
       );
       return this.#returnRequest(ctx);
     }
 
     // 展示 loading：仅真实网络请求才展示（mock/缓存命中已提前返回，避免闪 loading）
-    ctx.loading = await handleShowLoading(ctx);
+    ctx.loading = await handleShowLoading(ctx, this.defaultPopupConfig);
     if (ctx.loading) this.#loadingCount++;
 
     // uni.request 请求入参
@@ -494,7 +469,7 @@ class UniXRequest {
         });
       });
 
-      // 请求成功时，errMsg固定为 request:ok，无意义，所以删除
+      // 请求成功时，errMsg 固定为 request:ok，无意义，所以删除
       delete requestResponse.errMsg;
 
       // 合并到响应对象上
@@ -519,7 +494,7 @@ class UniXRequest {
         // 设置状态码对应的预置错误消息
         ctx.errorMessage = setErrorMessageByPresetCode(
           statusCodeStr,
-          this.#presetErrorConfig,
+          this.presetErrorConfig,
           ctx.errorMessage,
         );
       }

@@ -11,21 +11,22 @@ import {
 /**
  * @description 解析请求传入的提示配置：loading、confirm、successTip、errorTip
  * @param {any} config 提示配置
+ * @param {string} msgField 提示字段名
  * @param {object} defConfig 默认提示配置
  * @param {object} request 请求配置
  * @param {object} response 请求结果
  * @returns {object} 解析后的提示配置
  */
-const parseConfig = async (config, defConfig, request, response) => {
+const parseConfig = async (config, msgField, defConfig, request, response) => {
   if (isUndef(config)) {
     return defConfig;
   } else if (isObj(config)) {
     return { ...defConfig, enable: true, ...config };
   } else if (isValidStr(config)) {
-    return { ...defConfig, enable: true, message: config };
+    return { ...defConfig, enable: true, [msgField]: config };
   } else if (isFunc(config)) {
     const conf = await config(request, response);
-    return parseConfig(conf, defConfig, request, response);
+    return parseConfig(conf, msgField, defConfig, request, response);
   } else if (isBool(config)) {
     return { ...defConfig, enable: config };
   } else {
@@ -36,18 +37,17 @@ const parseConfig = async (config, defConfig, request, response) => {
 /**
  * @description 处理请求前 loading
  * @param {object} ctx 请求上下文
+ * @param {object} defaultPopupConfig 实例弹窗基线默认
  * @returns {boolean} 是否成功显示 loading
  */
-const handleShowLoading = async ({ request }) => {
-  // 默认 loading 配置
-  const defConf = {
-    enable: true,
-  };
+const handleShowLoading = async ({ request }, defaultPopupConfig) => {
+  // 默认 loading 配置（来自实例 defaultPopupConfig，可在实例化时覆盖）
+  const defConf = { ...defaultPopupConfig.loading };
 
   let { loading } = request;
 
   // 解析 loading 配置
-  loading = await parseConfig(loading, defConf, request);
+  loading = await parseConfig(loading, "title", defConf, request);
 
   let { enable, ...popupConfig } = loading;
 
@@ -64,19 +64,17 @@ const handleShowLoading = async ({ request }) => {
 /**
  * @description 处理请求前确认弹窗
  * @param {object} ctx 请求上下文
+ * @param {object} defaultPopupConfig 实例弹窗基线默认
  */
-const handleConfirm = async ({ request }) => {
-  // 默认 confirm 配置
-  const defConf = {
-    enable: true,
-    title: "提示",
-    content: "确定提交？",
-  };
+const handleConfirm = async ({ request }, defaultPopupConfig) => {
+  // 默认 confirm 配置（来自实例 defaultPopupConfig，可在实例化时覆盖）
+  const defConf = { ...defaultPopupConfig.confirm };
 
   let { confirm } = request;
 
   // 解析 confirm 配置
-  confirm = await parseConfig(confirm, defConf, request);
+  confirm = await parseConfig(confirm, "content", defConf, request);
+  console.log("⚡ confirm", confirm);
 
   let { enable, ...popupConfig } = confirm;
 
@@ -93,19 +91,22 @@ const handleConfirm = async ({ request }) => {
 /**
  * @description 处理成功提示弹窗
  * @param {object} ctx 请求上下文
+ * @param {object} defaultPopupConfig 实例弹窗基线默认
  */
-const handleSuccessTip = async ({ request, response }) => {
-  // 默认 successTip 配置
-  const defConf = {
-    enable: false,
-    sync: false,
-    popupType: "auto",
-  };
+const handleSuccessTip = async ({ request, response }, defaultPopupConfig) => {
+  // 默认 successTip 配置（来自实例 defaultPopupConfig，可在实例化时覆盖）
+  const defConf = { ...defaultPopupConfig.successTip };
 
   let { successTip } = request;
 
   // 解析 successTip
-  successTip = await parseConfig(successTip, defConf, request, response);
+  successTip = await parseConfig(
+    successTip,
+    "message",
+    defConf,
+    request,
+    response,
+  );
 
   let { enable, message, sync, popupType, ...popupConfig } = successTip;
 
@@ -244,20 +245,19 @@ const setErrorMessageByPresetCode = (
 /**
  * @description 处理报错提示弹窗
  * @param {object} ctx 请求上下文
+ * @param {object} defaultPopupConfig 实例弹窗基线默认
  */
-const handleErrorTip = async ({ errorMessage, request, response }) => {
-  // 默认 errorTip 配置
-  const defConf = {
-    enable: true,
-    priority: 1,
-    sync: false,
-    popupType: "auto",
-  };
+const handleErrorTip = async (
+  { errorMessage, request, response },
+  defaultPopupConfig,
+) => {
+  // 默认 errorTip 配置（来自实例 defaultPopupConfig，可在实例化时覆盖）
+  const defConf = { ...defaultPopupConfig.errorTip };
 
   let { errorTip } = request;
 
   // 解析得到完整的 errorTip 配置
-  errorTip = await parseConfig(errorTip, defConf, request, response);
+  errorTip = await parseConfig(errorTip, "message", defConf, request, response);
 
   let { enable, code, message, priority, popupType, sync, ...popupConfig } =
     errorTip;

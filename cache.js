@@ -1,4 +1,12 @@
-import { isObj, pick, isValidNum, isUndef, isValidStr, isBool } from "./utils";
+import {
+  isObj,
+  pick,
+  isValidNum,
+  isUndef,
+  isValidStr,
+  isBool,
+  deepClone,
+} from "./utils";
 
 // ==================== 内存缓存管理 ====================
 
@@ -85,12 +93,19 @@ const waitForCache = (cacheId) =>
     waiters.set(cacheId, list);
   });
 
+/**
+ * @description 缓存数据克隆开关：cache.clone 显式设为 false 时跳过克隆（引用直传，只读契约，大 payload 性能逃生口）
+ * @param {object} request 请求配置
+ */
+const isCloneDisable = (request) => request.cache?.clone === false;
+
 // 通知该缓存的所有等待者，状态已变化，并传递首个请求的响应结果
-const notifyWaiters = (cacheId, value) => {
+// clone 开启时每个等待者拿到独立副本，避免等待者之间、等待者与首个消费者互相污染
+const notifyWaiters = (cacheId, value, clone = true) => {
   const list = waiters.get(cacheId);
   if (!list) return;
   waiters.delete(cacheId);
-  for (const resolve of list) resolve(value);
+  for (const resolve of list) resolve(clone ? deepClone(value) : value);
 };
 
 // ==================== 过期定时器管理 ====================
@@ -325,7 +340,8 @@ const setRequestCache = async ({ request, response }) => {
         class: request.cache?.class,
         mode: request.cache?.mode || "throttle",
         status: "success",
-        response,
+        // 写入即隔离：断开缓存与首个请求消费者（及 requestSuccess 钩子）的引用
+        response: isCloneDisable(request) ? response : deepClone(response),
       };
 
       if (isFirstComplete) {
@@ -371,7 +387,7 @@ const setRequestCache = async ({ request, response }) => {
     }
 
     // 通知等待者：该缓存已完成，可继续处理（失败时不缓存，直接传递失败结果）
-    notifyWaiters(cacheId, response);
+    notifyWaiters(cacheId, response, !isCloneDisable(request));
 
     // 失败结果不缓存：删除 pending 条目，下一次相同请求将重新发起
     if (!response.status) {
@@ -430,7 +446,13 @@ const checkCacheSync = (request) => {
         storageSet(cacheId, targetCache);
       }
     }
-    return { status: "success", response: targetCache.response };
+    return {
+      status: "success",
+      // 命中即隔离：断开缓存条目与本次消费者的引用，消费者修改数据不污染缓存
+      response: isCloneDisable(request)
+        ? targetCache.response
+        : deepClone(targetCache.response),
+    };
   }
 
   // 已有相同请求进行中：等待其完成（并发去重）
@@ -445,6 +467,7 @@ const checkCacheSync = (request) => {
 
 /**
  * @description 根据缓存 id 获取缓存数据（内存条目同样惰性校验过期，过期即清除）
+ * 返回条目的深拷贝，调用方修改不会污染缓存（公开查询接口，无 clone 配置上下文，始终克隆）
  * @param {string} [cacheId] 缓存id
  * @returns {object} 缓存数据
  */
@@ -456,19 +479,20 @@ const getCacheById = (cacheId) => {
       RCM.deleteCacheById(cacheId);
       return readFromStorage(cacheId);
     }
-    return memory;
+    return deepClone(memory);
   }
   return readFromStorage(cacheId);
 };
 
 /**
  * @description 根据缓存类名获取缓存数据（内存 + 本地存储，存储条目会校验过期并清理）
+ * 内存条目返回深拷贝，调用方修改不会污染缓存；存储条目经序列化读取，天然隔离
  * @param {string} [cacheClass] 缓存类名
  * @returns {array} 缓存数据
  */
 const getCacheByClass = (cacheClass) => {
-  // 内存条目（可能含 pending 状态，保留原语义）
-  const memoryList = RCM.getCacheByClass(cacheClass);
+  // 内存条目（可能含 pending 状态，保留原语义）；深拷贝隔离，避免调用方修改污染缓存
+  const memoryList = deepClone(RCM.getCacheByClass(cacheClass));
   const memoryIds = new Set(memoryList.map((item) => item.id));
 
   // 补充本地存储条目：按 class 过滤 + 校验过期（内存已有的 id 不重复返回）

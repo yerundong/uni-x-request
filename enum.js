@@ -1,70 +1,3 @@
-// uni.request 请求入参的字段集合
-const UNI_REQUEST_FIELDS = [
-  "url",
-  "method",
-  "timeout",
-  "responseType",
-  "data",
-  "header",
-  "dataType",
-  "sslVerify",
-  "withCredentials",
-  "firstIpv4",
-  "enableHttp2",
-  "enableQuic",
-  "enableCache",
-  "enableHttpDNS",
-  "httpDNSServiceId",
-  "enableChunked",
-  "forceCellularNetwork",
-  "enableCookie",
-  "cloudCache",
-  "defer",
-  "success",
-  "fail",
-  "complete",
-];
-
-// request 请求入参的字段集合
-const REQUEST_FIELDS = [
-  ...UNI_REQUEST_FIELDS,
-  "baseUrl",
-  "apiUrl",
-  "params",
-  "restful",
-  "loading",
-  "confirm",
-  "errorTip",
-  "successTip",
-  "cache",
-  "print",
-  "devWebProxy",
-  "original",
-];
-
-// 默认实例配置
-const DEFAULT_INSTANCE_CONFIG = {
-  apiConfig: [],
-  rewriteConfig: [],
-  mockConfig: [],
-  url: "",
-  baseUrl: "",
-  apiUrl: "",
-  method: "get",
-  loading: false,
-  confirm: false,
-  errorTip: true,
-  successTip: false,
-  cache: false,
-  print: false,
-  devWebProxy: true,
-  original: "none",
-  header: {},
-  data: {},
-  params: {},
-  restful: {},
-};
-
 /**
  * @description 默认预设错误配置
  * @code 错误码
@@ -246,6 +179,100 @@ const DEFAULT_PRESET_ERROR_CONFIG = {
   },
 };
 
+/**
+ * @description 默认弹窗配置（loading/confirm/successTip/errorTip 的基线默认值）
+ * 各 handler 用作 parseConfig 的 defConfig 基线，每次请求都会被合并；
+ * 用户可在实例化时通过 defaultPopupConfig 覆盖（按子键合并，保留库默认基线）
+ */
+const DEFAULT_POPUP_CONFIG = {
+  loading: {
+    enable: true,
+  },
+  confirm: {
+    enable: true,
+    title: "提示",
+    content: "确定提交？",
+  },
+  successTip: {
+    enable: false,
+    sync: false,
+    popupType: "auto",
+  },
+  errorTip: {
+    enable: true,
+    priority: 1,
+    sync: false,
+    popupType: "auto",
+  },
+};
+
+// 默认实例配置
+const DEFAULT_INSTANCE_CONFIG = {
+  apiConfig: [],
+  rewriteConfig: [],
+  mockConfig: [],
+  presetErrorConfig: DEFAULT_PRESET_ERROR_CONFIG,
+  defaultPopupConfig: DEFAULT_POPUP_CONFIG,
+  devWebProxy: true,
+  url: "",
+  baseUrl: "",
+  apiUrl: "",
+  method: "get",
+  loading: false,
+  confirm: false,
+  errorTip: true,
+  successTip: false,
+  cache: false,
+  print: false,
+  original: true,
+  header: {},
+  data: {},
+  params: {},
+  restful: {},
+};
+
+// 只有实例配置专有的字段（相对于请求配置）
+const ONLY_INSTANCE_FIELDS = [
+  "apiConfig",
+  "rewriteConfig",
+  "mockConfig",
+  "presetErrorConfig",
+  "defaultPopupConfig",
+  "devWebProxy",
+  "beforeRequest",
+  "requestSuccess",
+  "requestFail",
+  "beforePrintRequest",
+  "requestComplete",
+];
+
+// uni.request 请求入参的字段集合
+const UNI_REQUEST_FIELDS = [
+  "url",
+  "method",
+  "timeout",
+  "responseType",
+  "data",
+  "header",
+  "dataType",
+  "sslVerify",
+  "withCredentials",
+  "firstIpv4",
+  "enableHttp2",
+  "enableQuic",
+  "enableCache",
+  "enableHttpDNS",
+  "httpDNSServiceId",
+  "enableChunked",
+  "forceCellularNetwork",
+  "enableCookie",
+  "cloudCache",
+  "defer",
+  "success",
+  "fail",
+  "complete",
+];
+
 // 默认响应数据
 const DEFAULT_RESPONSE = {
   status: 0,
@@ -258,9 +285,10 @@ const DEFAULT_RESPONSE = {
 // ==================== 导出 ====================
 
 export {
+  ONLY_INSTANCE_FIELDS,
   UNI_REQUEST_FIELDS,
-  REQUEST_FIELDS,
   DEFAULT_INSTANCE_CONFIG,
   DEFAULT_PRESET_ERROR_CONFIG,
+  DEFAULT_POPUP_CONFIG,
   DEFAULT_RESPONSE,
 };

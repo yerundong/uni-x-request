@@ -94,11 +94,11 @@ const clearDuplicateSlash = (url) => {
  * @description 处理请求url
  * @param {object} ctx 请求上下文
  * @param {object} rewriteConfig 重写配置
- * @param {object} baseUrl 基础url
+ * @param {boolean} devWebProxy 是否开启开发环境代理请求
  * @returns {object} 处理后的url信息
  */
-const handleUrl = ({ request, response }, rewriteConfig, baseUrl) => {
-  const { url, apiUrl, restful, params, header, devWebProxy } = request;
+const handleUrl = ({ request, response }, rewriteConfig, devWebProxy) => {
+  const { url, baseUrl, apiUrl, restful, params, header } = request;
 
   // 若有 url 参数，直接使用该值
   if (isValidStr(url)) {
@@ -106,23 +106,14 @@ const handleUrl = ({ request, response }, rewriteConfig, baseUrl) => {
       ...request,
       url: clearDuplicateSlash(writeParams(writeRestful(url, restful), params)),
     };
-    delete rq.apiUrl;
-    delete rq.baseUrl;
     return {
       request: rq,
       response,
     };
   }
 
-  // baseUrl 优先使用 request.baseUrl，若为空则使用实例级别的 baseUrl
-  const targetBaseUrl = isValidStr(request.baseUrl)
-    ? request.baseUrl
-    : isValidStr(baseUrl)
-      ? baseUrl
-      : "";
-
   // 将 restful、params 参数写入 url
-  let finalBaseUrl = writeRestful(targetBaseUrl, restful);
+  let finalBaseUrl = writeRestful(baseUrl, restful);
   let finalApiUrl = writeParams(writeRestful(apiUrl, restful), params);
   let rewriteHit = false,
     finalHeader = header;
@@ -165,7 +156,7 @@ const handleUrl = ({ request, response }, rewriteConfig, baseUrl) => {
       ...request,
       url: clearDuplicateSlash(finalUrl),
       header: finalHeader,
-      baseUrl: targetBaseUrl,
+      baseUrl: baseUrl,
     },
     response: {
       ...response,

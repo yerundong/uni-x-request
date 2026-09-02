@@ -74,7 +74,6 @@ const handleConfirm = async ({ request }, defaultPopupConfig) => {
 
   // 解析 confirm 配置
   confirm = await parseConfig(confirm, "content", defConf, request);
-  console.log("⚡ confirm", confirm);
 
   let { enable, ...popupConfig } = confirm;
 

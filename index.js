@@ -73,7 +73,6 @@ class UniXRequest {
     const { presetErrorConfig, ...options_ } = deepClone(options);
     defineProperties(this, options_);
     defineProperties(this.presetErrorConfig, presetErrorConfig);
-    console.log("✅ this", this);
   }
 
   // 并发请求的 loading 计数，归零才隐藏全局 loading
@@ -87,7 +86,6 @@ class UniXRequest {
   // 合并请求配置：实例配置+自定义请求默认值+请求配置
   #mergeRequestOptions(requestOptions) {
     const instanceOptions = omit(this, ONLY_INSTANCE_FIELDS);
-    console.log("❤️ instanceOptions", instanceOptions);
     return Object.assign({}, deepClone(instanceOptions), requestOptions);
   }
 

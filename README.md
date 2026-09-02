@@ -27,14 +27,14 @@
 
 - **接口服务树**：配置驱动生成 `$api.xxx()`，支持命名空间无限嵌套、restful 路径
 - **请求缓存**：内存 + 本地存储双缓存，`throttle`/`debounce` 两种模式，并发去重（同参数并发只发一次请求），默认数据深拷贝隔离（消费侧改数据不污染缓存）
-- **Mock**：dev 模式拦截接口，支持正则匹配、模拟时长、函数动态数据
+- **Mock**：配置即生效（不限于 dev），支持正则匹配、模拟时长、函数动态数据
 - **环境重写**：按正则把 baseUrl 重写到目标环境
 - **本地代理**：H5 dev 环境可走本地代理（`devWebProxy`），避免跨域，目标地址写入请求头供代理转发，见[本地代理](#112-本地代理-devwebproxy)
 - **提示体系**：Loading、确认框、成功提示、失败提示，均支持 `boolean | string | object | function` 四种形态
 - **错误优先级**：预置错误码 + 自定义优先级，业务错误可覆盖默认错误
 - **请求中断**：全局 / 实例 / 单请求三档中断，仅真正发出的网络请求可被中断
 - **生命周期钩子**：`beforeRequest`、`requestSuccess`、`requestFail`、`beforePrintRequest`、`requestComplete`
-- **统一打印**：dev 模式按接口打印请求/响应，自动附带可复制的 Mock 配置
+- **统一打印**：开启 `print` 即按接口打印请求/响应，自动附带可复制的 Mock 配置
 
 ---
 
@@ -150,7 +150,7 @@ try {
 | ➤ `successTip`            | `boolean \| string \| object \| function` | `false` | 默认成功提示配置                                                                                       |
 | ➤ `errorTip`              | `boolean \| string \| object \| function` | `true`  | 默认失败提示配置                                                                                       |
 | ➤ `cache`                 | `boolean \| object`                       | `false` | 默认缓存配置                                                                                           |
-| ➤ `print`                 | `boolean`                                 | `false` | 是否打印请求日志（dev 生效）                                                                           |
+| ➤ `print`                 | `boolean`                                 | `false` | 是否打印请求日志                                                                                       |
 | ➤ `devWebProxy`           | `boolean`                                 | `true`  | H5 dev 环境是否走本地代理                                                                              |
 | ➤ `original`              | `boolean \| string`                       | `true`  | 返回结果控制（何时取原始响应）：`true`/`false`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
 
@@ -558,7 +558,7 @@ new UniXRequest({
 
 ## 十、Mock 机制
 
-- 仅 **dev** 模式生效，build 自动关闭
+- 只要配置了 `mockConfig` 即生效（不再区分 dev / 正式环境）
 - `url` 支持字符串或数组，按**正则**匹配请求 url；`method` 可选，缺省匹配任意方法，配置了则需与请求方法一致
 - 配置项里的非控制字段会进入响应体
 - `status` 缺省视为成功（`1`）；显式配置 `status: 0` 可模拟失败
@@ -589,7 +589,7 @@ mockConfig: [
 
 **数据隔离**：命中的 mock 响应数据为深拷贝副本（静态数据与函数返回值均如此），消费侧修改返回数据不会污染 mockConfig 源数据，同 mock 的后续请求拿到的仍是原始数据。
 
-**快速复制 mock**：dev 模式打开请求打印面板，`CopyMock` 里是现成的 mock 配置，可直接粘贴使用。
+**快速复制 mock**：打开请求打印面板，`CopyMock` 里是现成的 mock 配置，可直接粘贴使用。
 
 ---
 
@@ -656,7 +656,7 @@ vite 项目可参考 `server.proxy` 或同类中间件实现。
 
 ## 十二、请求打印
 
-- 开关：实例 `print: true` 或单请求 `print: true`；正式环境（build/release）不打印
+- 开关：实例 `print: true` 或单请求 `print: true`；开启即打印（不再区分 dev / 正式环境）
 - dev 面板按接口分组输出 `Request` / `Response` / `CopyMock`
 - 响应标识：`<Rewrite>` `<Mock>` `<Cache>` 前缀 + 绿（成功）/ 红（失败）配色
 
@@ -705,7 +705,7 @@ import UniXRequest from "@/uni-x-request";
 const uxr = new UniXRequest({
   baseUrl: () => uni.getStorageSync("baseUrl") || "https://api.example.com",
   apiConfig: () => apiConfig,
-  print: true, // dev 打印
+  print: true, // 开启打印
   header: { "Content-Type": "application/json" },
   errorTip: true,
 
@@ -843,7 +843,7 @@ src/uni-x-request/
 会共享缓存——缓存 id 只基于 `url/data/params/restful/method`，不包含 header。多登录态场景请显式传 `cache.id`。
 
 **Q5：Mock 在正式环境生效吗？**
-不生效。Mock 仅在 dev 模式可用。
+会生效。Mock 不再限于 dev 模式，只要配置了 `mockConfig` 即生效（可自行控制 `enable` 开关）。
 
 **Q6：`getUrl`** **是什么？**
 接口方法上的附加方法，用于**只拿处理后的 URL 不发请求**：

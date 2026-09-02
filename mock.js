@@ -1,4 +1,4 @@
-import { isDev, isArr, isFunc, deepClone } from "./utils";
+import { isArr, isFunc, deepClone } from "./utils";
 
 /**
  * @description 处理 mock 请求
@@ -7,8 +7,8 @@ import { isDev, isArr, isFunc, deepClone } from "./utils";
  * @returns {object | undefined} 命中的 mock 响应，未命中返回 undefined
  */
 const getMockResponse = async (request, mockConfig) => {
-  // 仅开发模式需要 mock
-  if (!isDev) return;
+  // 无 mock 配置项时
+  if (!mockConfig?.length) return;
 
   let mockHitConfig;
 

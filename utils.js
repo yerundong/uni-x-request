@@ -37,11 +37,6 @@ const isMp = uniPlatform.startsWith("mp-");
 const isWeb = uniPlatform.startsWith("h5") || uniPlatform.startsWith("web");
 
 /**
- * @description 是否正式版
- */
-const isRelease = (isMp && envVersion === "release") || (isWeb && isBuild);
-
-/**
  * @description 睡眠函数
  * @param {number} time 睡眠时间
  */
@@ -213,8 +208,8 @@ const checkNetwork = () => {
  * @param {any} response 请求返回数据
  */
 const printRequest = ({ request, response }) => {
-  //  打印开关关闭时，或者正式环境时，不打印任何信息
-  if (!request.print || isRelease) return;
+  //  打印开关关闭时，不打印任何信息
+  if (!request.print) return;
 
   // 前缀标识
   let prefixArr = [];
@@ -248,9 +243,9 @@ const printRequest = ({ request, response }) => {
   // copyMock
   let copyMock = { content: "" };
   const copyObj = {
+    enable: true,
     url: request.apiUrl,
     method: request.method,
-    enable: true,
     duration: 500,
     ...pick(response, ["errCode", "errMsg", "status", "data"]),
   };
@@ -298,7 +293,7 @@ const buildApiService = (instance) => {
       // 命名空间分组
       if (isValidStr(namespace)) {
         if (target[namespace] !== undefined) {
-          !isRelease &&
+          isDev &&
             console.error(
               `[uni-x-request] 接口命名空间 "${namespace}" 重名，请调整！`,
             );
@@ -318,7 +313,7 @@ const buildApiService = (instance) => {
       // 普通接口
       if (isValidStr(name)) {
         if (target[name] !== undefined) {
-          !isRelease &&
+          isDev &&
             console.error(
               `[uni-x-request] 接口方法 "${path ? `${path}.${name}` : name}" 重名，请调整！`,
             );
@@ -358,7 +353,6 @@ export {
   isBuild,
   isMp,
   isWeb,
-  isRelease,
   sleep,
   isUndef,
   isStr,

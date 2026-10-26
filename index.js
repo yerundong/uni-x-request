@@ -257,7 +257,7 @@ class UniXRequest {
    * * @param {object} [options.header] 头部信息
    * * @param {number} [options.timeout] 请求延时
    * * @param {number} [options.responseType] 响应的数据类型，支持text/arraybuffer/json
-   * * @param {object} [options.data] body参数
+   * * @param {string | object | arraybuffer} [options.data] body参数，原样透传 uni.request（支持 字符串/对象/ArrayBuffer）
    * * @param {object} [options.params] url参数
    * * @param {object} [options.restful] restful参数
    * * @param {boolean} [options.print=false] 是否打印请求日志

@@ -211,6 +211,10 @@ const printRequest = ({ request, response }) => {
   //  打印开关关闭时，不打印任何信息
   if (!request.print) return;
 
+  // 深拷贝隔离后续对 request/response 引用修改，导致打印出来不是原始数据
+  request = deepClone(request);
+  response = deepClone(response);
+
   // 前缀标识
   let prefixArr = [];
   if (response.rewriteHit) {

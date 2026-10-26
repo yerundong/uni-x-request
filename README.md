@@ -140,7 +140,7 @@ try {
 | ➤ `apiUrl`                | `string`                                  | `''`    | 接口路径：`url` 无值时与 `baseUrl` 拼接成 url                                                          |
 | ➤ `url`                   | `string`                                  | `''`    | 完整请求路径：有值则直接使用（优先级最高，不再拼接 baseUrl）；无值则按 `baseUrl + apiUrl` 拼接         |
 | ➤ `header`                | `object`                                  | `{}`    | 默认请求头                                                                                             |
-| ➤ `data`                  | `object`                                  | `{}`    | 默认 body 参数                                                                                         |
+| ➤ `data`                  | `object` (原样透传)                       | `{}`    | 默认 body 参数，同 `uni.request`（支持 字符串/对象/ArrayBuffer）                                      |
 | ➤ `params`                | `object`                                  | `{}`    | 默认 url 参数                                                                                          |
 | ➤ `restful`               | `object`                                  | `{}`    | 默认 restful 参数                                                                                      |
 | ➤ `method`                | `string`                                  | `'get'` | 默认请求方法                                                                                           |

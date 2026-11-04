@@ -136,14 +136,35 @@ const omit = (obj, keys) => {
 };
 
 /**
- * @description 深拷贝（保留 getter/setter 语义；函数按引用共享；支持循环引用）
+ * @description 深拷贝纯数据（按值快照；函数按引用共享；支持循环引用）
+ * 用于响应数据、日志、mock 数据等纯数据场景，访问器会被读取成普通值
  * @param {any} obj 目标数据
  * @param {WeakMap} [seen] 循环引用记录（内部用）
  * @returns {any} 拷贝后的数据
  */
 const deepClone = (obj, seen = new WeakMap()) => {
   if (obj === null || typeof obj !== "object") return obj;
-  if (typeof obj === "function") return obj; // 函数共享，不克隆
+  if (seen.has(obj)) return seen.get(obj); // 循环引用兜底
+  if (obj instanceof Date) return new Date(obj);
+  if (obj instanceof RegExp) return new RegExp(obj);
+
+  const copy = Array.isArray(obj) ? [] : {};
+  seen.set(obj, copy);
+  for (const key of Object.keys(obj)) {
+    copy[key] = deepClone(obj[key], seen);
+  }
+  return copy;
+};
+
+/**
+ * @description 深拷贝配置对象（保留自有 getter/setter 语义；函数按引用共享；支持循环引用）
+ * 访问器按描述符原样搬运、不读取值，保证惰性取值（如 apiConfig 项的 baseUrl getter）能存活到每次请求
+ * @param {any} obj 目标数据
+ * @param {WeakMap} [seen] 循环引用记录（内部用）
+ * @returns {any} 拷贝后的数据
+ */
+const deepCloneWithAccessors = (obj, seen = new WeakMap()) => {
+  if (obj === null || typeof obj !== "object") return obj;
   if (seen.has(obj)) return seen.get(obj); // 循环引用兜底
   if (obj instanceof Date) return new Date(obj);
   if (obj instanceof RegExp) return new RegExp(obj);
@@ -158,7 +179,7 @@ const deepClone = (obj, seen = new WeakMap()) => {
       Object.defineProperty(copy, key, desc);
     } else {
       // 数据属性：深克隆值
-      copy[key] = deepClone(desc.value, seen);
+      copy[key] = deepCloneWithAccessors(desc.value, seen);
     }
   }
   return copy;
@@ -369,6 +390,7 @@ export {
   pick,
   omit,
   deepClone,
+  deepCloneWithAccessors,
   defineProperties,
   checkNetwork,
   printRequest,

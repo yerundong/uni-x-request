@@ -11,7 +11,7 @@ import {
   pick,
   omit,
   sleep,
-  deepClone,
+  deepCloneWithAccessors,
   defineProperties,
 } from "./utils";
 import { getMockResponse } from "./mock";
@@ -66,11 +66,11 @@ import {
 class UniXRequest {
   constructor(options) {
     // 默认配置为纯数据对象，直接赋值合并
-    Object.assign(this, deepClone(DEFAULT_INSTANCE_CONFIG));
+    Object.assign(this, deepCloneWithAccessors(DEFAULT_INSTANCE_CONFIG));
 
-    // defineProperties 合并，可保留 getter/setter 语义
+    // 配置克隆保留自有访问器（如 apiConfig 项的 baseUrl getter），defineProperties 按描述符合并
     // 预设错误配置不覆盖合并，改用附加合并
-    const { presetErrorConfig, ...options_ } = deepClone(options);
+    const { presetErrorConfig, ...options_ } = deepCloneWithAccessors(options);
     defineProperties(this, options_);
     defineProperties(this.presetErrorConfig, presetErrorConfig);
   }
@@ -86,7 +86,11 @@ class UniXRequest {
   // 合并请求配置：实例配置+自定义请求默认值+请求配置
   #mergeRequestOptions(requestOptions) {
     const instanceOptions = omit(this, ONLY_INSTANCE_FIELDS);
-    return Object.assign({}, deepClone(instanceOptions), requestOptions);
+    return Object.assign(
+      {},
+      deepCloneWithAccessors(instanceOptions),
+      requestOptions,
+    );
   }
 
   /**

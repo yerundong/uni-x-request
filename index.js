@@ -1,7 +1,6 @@
 /**
- * 待做
+ * TODO
  * 1. 上传/下载方法
- * 2. 重试机制
  */
 import {
   buildApiService,

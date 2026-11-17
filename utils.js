@@ -265,16 +265,19 @@ const printRequest = ({ request, response }) => {
   // 请求标题
   const title = `${prefix}${request.name || "unknown"}`;
 
-  // copyMock
-  let copyMock = { content: "" };
-  const copyObj = {
+  // 复制内容
+  const copyRewrite = JSON.stringify({
+    enable: true,
+    match: request.apiUrl,
+    target: "http://127.0.0.1:8080",
+  });
+  const copyMock = JSON.stringify({
     enable: true,
     url: request.apiUrl,
     method: request.method,
     duration: 500,
     ...pick(response, ["errCode", "errMsg", "status", "data"]),
-  };
-  copyMock = JSON.stringify(copyObj);
+  });
 
   // 标题样式
   const cssTitle = `font-weight: bold; color: ${color};font-size: 18px;`;
@@ -290,8 +293,16 @@ const printRequest = ({ request, response }) => {
     console.groupCollapsed(`%c${title}`, cssTitle);
     console["log"](`%cRequest:`, cssKey, request);
     console["log"](`%cResponse:`, cssKey, response);
-    console.groupCollapsed(`%cCopyMock`, cssKey);
+    console.groupCollapsed(`%cCopies`, cssKey);
+
+    console.groupCollapsed(`rewrite`);
+    console["log"](copyRewrite);
+    console.groupEnd();
+
+    console.groupCollapsed(`mock`);
     console["log"](copyMock);
+    console.groupEnd();
+
     console.groupEnd();
     console.groupEnd();
   }

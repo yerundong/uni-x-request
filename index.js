@@ -10,8 +10,8 @@ import {
   pick,
   omit,
   sleep,
-  deepCloneWithAccessors,
-  defineProperties,
+  deepClone,
+  resolveConfig,
 } from "./utils";
 import { getMockResponse } from "./mock";
 import { handleUrl } from "./url";
@@ -64,14 +64,13 @@ import {
  */
 class UniXRequest {
   constructor(options) {
-    // 默认配置为纯数据对象，直接赋值合并
-    Object.assign(this, deepCloneWithAccessors(DEFAULT_INSTANCE_CONFIG));
-
-    // 配置克隆保留自有访问器（如 apiConfig 项的 baseUrl getter），defineProperties 按描述符合并
+    // 合并默认实例级配置
+    Object.assign(this, deepClone(DEFAULT_INSTANCE_CONFIG));
+    const { presetErrorConfig, ...options_ } = deepClone(options);
+    // 合并实例级配置
+    Object.assign(this, options_);
     // 预设错误配置不覆盖合并，改用附加合并
-    const { presetErrorConfig, ...options_ } = deepCloneWithAccessors(options);
-    defineProperties(this, options_);
-    defineProperties(this.presetErrorConfig, presetErrorConfig);
+    Object.assign(this.presetErrorConfig, presetErrorConfig);
   }
 
   // 并发请求的 loading 计数，归零才隐藏全局 loading
@@ -82,14 +81,21 @@ class UniXRequest {
     return buildApiService(this);
   }
 
-  // 合并请求配置：实例配置+自定义请求默认值+请求配置
+  // 合并实例配置和请求配置
   #mergeRequestOptions(requestOptions) {
+    // 挑出实例配置专有的配置集合
     const instanceOptions = omit(this, ONLY_INSTANCE_FIELDS);
-    return Object.assign(
+    // 合并, 请求级配置覆盖实例级配置
+    const request = Object.assign(
       {},
-      deepCloneWithAccessors(instanceOptions),
+      deepClone(instanceOptions),
       requestOptions,
     );
+    // 合并完成后再解析函数配置，同一次请求只求值一次
+    request.url = resolveConfig(request.url);
+    request.baseUrl = resolveConfig(request.baseUrl);
+    request.apiUrl = resolveConfig(request.apiUrl);
+    return request;
   }
 
   /**
@@ -253,9 +259,9 @@ class UniXRequest {
   /**
    * 请求方法
    * @param {object} options 请求配置
-   * * @param {string} options.url 完整请求路径。若无值，会根据 baseUrl 和 apiUrl 参数拼接；若有值，会直接使用该值。
-   * * @param {string} options.baseUrl 请求基础路径
-   * * @param {string} options.apiUrl 请求接口路径
+   * * @param {string|function} options.url 完整请求路径。若无值，会根据 baseUrl 和 apiUrl 参数拼接；若有值，会直接使用该值。函数形式每次请求求值一次
+   * * @param {string|function} options.baseUrl 请求基础路径。函数形式每次请求求值一次
+   * * @param {string|function} options.apiUrl 请求接口路径。函数形式每次请求求值一次
    * * @param {string} [options.method='get'] 请求类型
    * * @param {object} [options.header] 头部信息
    * * @param {number} [options.timeout] 请求延时

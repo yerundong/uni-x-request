@@ -26,6 +26,7 @@
 ## 一、特性
 
 - **接口服务树**：配置驱动生成 `$api.xxx()`，支持命名空间无限嵌套、restful 路径
+- **动态 URL**：`baseUrl` / `apiUrl` / `url` 支持同步函数，每次 `request()` / `getUrl()` 取最新值
 - **请求缓存**：内存 + 本地存储双缓存，`throttle`/`debounce` 两种模式，并发去重（同参数并发只发一次请求），默认数据深拷贝隔离（消费侧改数据不污染缓存）
 - **Mock**：配置即生效（不限于 dev），支持正则匹配、模拟时长、函数动态数据
 - **环境重写**：按正则把 baseUrl 重写到目标环境
@@ -49,10 +50,10 @@ import apiConfig from "./api"; // 接口配置
 import UniXRequest from "@/uni-x-request";
 
 const uxr = new UniXRequest({
-  // 基础路径（可传函数惰性求值）
+  // 基础路径（可传同步函数，每次请求惰性求值）
   baseUrl: () => "https://api.example.com",
-  // 接口配置（可传函数）
-  apiConfig: () => apiConfig,
+  // 接口请求配置
+  apiConfig,
   // 默认请求配置
   method: "get",
   errorTip: true,
@@ -76,14 +77,16 @@ export default uxr;
 ```js
 export default [
   {
+    desc: '获取用户信息',// 接口说明（非必填）
     name: "getUserInfo", // 接口名（必填，全局唯一）
     apiUrl: "/api/user/info", // 接口路径
     method: "get",
   },
   {
+    desc: '获取订单详情',
     name: "getOrderDetail",
     apiUrl: "/api/order/{id}", // restful 路径
-    method: "get",
+    method: "post",
   },
 ];
 ```
@@ -104,7 +107,7 @@ console.log(user);
 const order = await $api.getOrderDetail({ restful: { id: "100201" } });
 ```
 
-**成功返回业务数据，失败 reject 业务数据**（不是 Error），建议用 `try/catch`：
+**成功返回业务数据，失败 reject 业务数据**
 
 ```js
 try {
@@ -121,46 +124,47 @@ try {
 
 创建实例时传入的配置会作为**全局默认值**，每次请求自动合并。除下列字段外，也可传入任意请求参数作为默认（见[请求参数](#五请求参数request-options)）。
 
-> 标记说明：`◆` 实例独有字段；`➤` 与请求参数相同的字段（作为全局默认值，可被请求级覆盖，见[请求参数](#五请求参数request-options)）。
+> 标记说明：`◆` 实例独有字段；`➤` 实例与请求参数都有的字段（作为全局默认值，可被请求级覆盖，见[请求参数](#五请求参数request-options)）。
 
-| 字段                      | 类型                                      | 默认值  | 说明                                                                                                   |
-| ------------------------- | ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
-| ◆ `apiConfig`             | `array \| function`                       | `[]`    | 接口配置，函数形式用于动态生成                                                                         |
-| ◆ `rewriteConfig`         | `array \| function`                       | `[]`    | 环境重写配置，见[环境重写](#十一环境重写-rewrite)                                                      |
-| ◆ `mockConfig`            | `array \| function`                       | `[]`    | Mock 配置，见[Mock 机制](#十mock-机制)                                                                 |
-| ◆ `presetErrorConfig`     | `object \| function`                      | `{}`    | 预置错误配置，与内置默认**浅合并**，见[错误处理](#九错误处理机制)                                      |
-| ◆ `defaultPopupConfig`    | `object`                                  | 见下文  | 弹窗基线默认（`loading`/`confirm`/`successTip`/`errorTip`），与内置默认**按子键浅合并**                |
-| ◆ `beforeRequest`         | `function`                                | -       | 请求前钩子（置 `ctx.abort = true` 可中止请求）                                                         |
-| ◆ `requestSuccess`        | `function`                                | -       | 请求成功钩子（2xx）                                                                                    |
-| ◆ `requestFail`           | `function`                                | -       | 请求失败钩子                                                                                           |
-| ◆ `beforePrintRequest`    | `function`                                | -       | 打印前钩子（请求收尾、打印日志前调用）                                                                 |
-| ◆ `requestComplete`       | `function`                                | -       | 请求完成钩子（成功/失败都会调用）                                                                      |
-| ◆ `customRequestDefaults` | `object`                                  | -       | 自定义请求默认值，优先级：请求级 > 自定义 > 实例                                                       |
-| ➤ `baseUrl`               | `string \| function`                      | `''`    | 基础路径，函数形式用于动态获取                                                                         |
-| ➤ `apiUrl`                | `string`                                  | `''`    | 接口路径：`url` 无值时与 `baseUrl` 拼接成 url                                                          |
-| ➤ `url`                   | `string`                                  | `''`    | 完整请求路径：有值则直接使用（优先级最高，不再拼接 baseUrl）；无值则按 `baseUrl + apiUrl` 拼接         |
-| ➤ `header`                | `object`                                  | `{}`    | 默认请求头                                                                                             |
-| ➤ `data`                  | `object` (原样透传)                       | `{}`    | 默认 body 参数，同 `uni.request`（支持 字符串/对象/ArrayBuffer）                                      |
-| ➤ `params`                | `object`                                  | `{}`    | 默认 url 参数                                                                                          |
-| ➤ `restful`               | `object`                                  | `{}`    | 默认 restful 参数                                                                                      |
-| ➤ `method`                | `string`                                  | `'get'` | 默认请求方法                                                                                           |
-| ➤ `timeout`               | `number`                                  | -       | 请求超时（毫秒），透传 `uni.request`                                                                   |
-| ➤ `loading`               | `boolean \| string \| object \| function` | `false` | 默认 Loading 配置                                                                                      |
-| ➤ `confirm`               | `boolean \| string \| object \| function` | `false` | 默认确认框配置                                                                                         |
-| ➤ `successTip`            | `boolean \| string \| object \| function` | `false` | 默认成功提示配置                                                                                       |
-| ➤ `errorTip`              | `boolean \| string \| object \| function` | `true`  | 默认失败提示配置                                                                                       |
-| ➤ `cache`                 | `boolean \| object`                       | `false` | 默认缓存配置                                                                                           |
-| ➤ `print`                 | `boolean`                                 | `false` | 是否打印请求日志                                                                                       |
-| ➤ `devWebProxy`           | `boolean`                                 | `true`  | H5 dev 环境是否走本地代理                                                                              |
-| ➤ `original`              | `boolean \| string`                       | `true`  | 返回结果控制（何时取原始响应）：`true`/`false`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
+| 字段                      | 类型                                      | 默认值     | 说明                                                                                                   |
+| ------------------------- | ----------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| ◆ `apiConfig`             | `array`                                   | `[]`       | 接口配置（构建服务树时读取，不支持函数）                                                               |
+| ◆ `rewriteConfig`         | `array`                                   | `[]`       | 环境重写配置，见[环境重写](#十一环境重写-rewrite)（不支持函数）                                        |
+| ◆ `mockConfig`            | `array`                                   | `[]`       | Mock 配置，见[Mock 机制](#十mock-机制)（数组本身不支持函数，`data` 支持）                              |
+| ◆ `presetErrorConfig`     | `object`                                  | `{}`       | 预置错误配置，与内置默认**浅合并**，见[错误处理](#九错误处理机制)（不支持函数）                        |
+| ◆ `defaultPopupConfig`    | `object`                                  | 见 enum.js | 弹窗基线默认（`loading`/`confirm`/`successTip`/`errorTip`）；传入时整体覆盖，请传完整结构              |
+| ◆ `beforeRequest`         | `function`                                | -          | 请求前钩子（置 `ctx.abort = true` 可中止请求）                                                         |
+| ◆ `requestSuccess`        | `function`                                | -          | 请求成功钩子（2xx）                                                                                    |
+| ◆ `requestFail`           | `function`                                | -          | 请求失败钩子                                                                                           |
+| ◆ `beforePrintRequest`    | `function`                                | -          | 打印前钩子（请求收尾、打印日志前调用）                                                                 |
+| ◆ `requestComplete`       | `function`                                | -          | 请求完成钩子（成功/失败都会调用）                                                                      |
+| ➤ `baseUrl`               | `string \| function`                      | `''`       | 基础路径；函数形式每次 `request()` / `getUrl()` 求值一次                                               |
+| ➤ `apiUrl`                | `string \| function`                      | `''`       | 接口路径：`url` 无值时与 `baseUrl` 拼接成 url；函数形式每次请求求值一次                                |
+| ➤ `url`                   | `string \| function`                      | `''`       | 完整请求路径：有值则直接使用（优先级最高，不再拼接 baseUrl）；无值则按 `baseUrl + apiUrl` 拼接；函数形式每次请求求值一次 |
+| ➤ `header`                | `object`                                  | `{}`       | 默认请求头                                                                                             |
+| ➤ `data`                  | `object` (原样透传)                       | `{}`       | 默认 body 参数，同 `uni.request`（支持 字符串/对象/ArrayBuffer）                                      |
+| ➤ `params`                | `object`                                  | `{}`       | 默认 url 参数                                                                                          |
+| ➤ `restful`               | `object`                                  | `{}`       | 默认 restful 参数                                                                                      |
+| ➤ `method`                | `string`                                  | `'get'`    | 默认请求方法                                                                                           |
+| ➤ `timeout`               | `number`                                  | -          | 请求超时（毫秒），透传 `uni.request`                                                                   |
+| ➤ `loading`               | `boolean \| string \| object \| function` | `false`    | 默认 Loading 配置                                                                                      |
+| ➤ `confirm`               | `boolean \| string \| object \| function` | `false`    | 默认确认框配置                                                                                         |
+| ➤ `successTip`            | `boolean \| string \| object \| function` | `false`    | 默认成功提示配置                                                                                       |
+| ➤ `errorTip`              | `boolean \| string \| object \| function` | `true`     | 默认失败提示配置                                                                                       |
+| ➤ `cache`                 | `boolean \| object`                       | `false`    | 默认缓存配置                                                                                           |
+| ➤ `print`                 | `boolean`                                 | `false`    | 是否打印请求日志                                                                                       |
+| ➤ `devWebProxy`           | `boolean`                                 | `true`     | H5 dev 环境是否走本地代理                                                                              |
+| ➤ `original`              | `boolean \| string`                       | `true`     | 返回结果控制（何时取原始响应）：`true`/`false`/`success`/`error`，见[13.2 返回值约定](#132-返回值约定) |
 
-> `baseUrl`、`apiConfig`、`rewriteConfig`、`mockConfig`、`presetErrorConfig` 支持函数惰性求值，适合"登录后动态拼接地址""按环境动态取配置"等场景。
+> 仅 `baseUrl`、`apiUrl`、`url` 支持同步函数，函数在每次 `request()` / `getUrl()` 合并配置后求值一次。`apiConfig`、`rewriteConfig`、`mockConfig`、`presetErrorConfig` 都是静态配置，不支持函数。
 
 ---
 
 ## 四、接口配置 apiConfig
 
 数组的每一项为一个接口（或命名空间）。**配置项里的字段会作为该接口的默认请求参数**，与实例默认值合并，调用时传入的即时参数优先级最高（`{ ...配置项, ...即时参数 }`）。
+
+> `apiConfig` 只支持静态数组，在 `getApiService()` 构建服务树时读取一次，不支持函数形式。
 
 ### 4.1 普通接口
 
@@ -209,31 +213,42 @@ const order = await $api.getOrderDetail({
 
 接口名或命名空间的唯一性范围为**同一命名空间（同级）下**，不同命名空间下允许同名。同级的重名项后定义的会被忽略，并在控制台打印警告（仅 dev），警告中的名称为含命名空间的全路径（如 `agency.user.getValue`），可直接定位冲突配置。
 
+### 4.5 动态更新接口列表
+
+`apiConfig` 是构建服务树时的快照。登录、切换租户等场景需要更新接口列表时，重新赋值并重新构建：
+
+```js
+uxr.apiConfig = newApiConfig;
+const $api = uxr.getApiService();
+```
+
 ---
 
 ## 五、请求参数（request options）
 
-请求参数支持两种来源，**字段完全一致**：
+请求参数分两种，**字段完全一致**：
 
-- **接口配置参数**：定义在 `apiConfig` 接口项中（如 `{ name: 'getOrderDetail', apiUrl: '/api/order/{id}', method: 'get' }`），作为该接口的默认配置
-- **即时参数**：调用 `$api.xxx(options)` 时传入的 options，临时覆盖接口配置
+- **定义请求参数**：定义在 `apiConfig` 接口项中（如 `{ name: 'getOrderDetail', apiUrl: '/api/order/{id}', method: 'get' }`），作为该接口的默认配置
+- **即时请求参数**：调用 `$api.xxx(options)` 时传入的 options，临时覆盖接口配置
 
-合并顺序：`实例默认值 → 接口配置参数 → 即时参数`（后者覆盖前者）。支持字段如下：
+合并顺序：`实例默认值 → 定义请求参数 → 即时请求参数`（后者覆盖前者）。支持字段如下：
 
 ### 5.1 基础字段
 
-| 字段                                         | 类型     | 默认    | 说明                                                                                   |
-| -------------------------------------------- | -------- | ------- | -------------------------------------------------------------------------------------- |
-| `url`                                        | `string` | `''`    | 完整请求路径。有值则**直接使用**（不再拼接 baseUrl），无值则按 `baseUrl + apiUrl` 拼接 |
-| `baseUrl`                                    | `string` | 实例值  | 本次请求的基础路径（请求级优先于实例级）                                               |
-| `apiUrl`                                     | `string` | `''`    | 接口路径，与 baseUrl 拼接                                                              |
-| `method`                                     | `string` | `'get'` | 请求方法：get/post/put/delete 等                                                       |
-| `header`                                     | `object` | `{}`    | 请求头                                                                                 |
-| `timeout`                                    | `number` | -       | 超时毫秒数                                                                             |
-| `data`                                       | `object` | `{}`    | body 参数                                                                              |
-| `params`                                     | `object` | `{}`    | url 参数，自动拼到 query（如 `?a=1&b=2`）                                              |
-| `restful`                                    | `object` | `{}`    | restful 路径参数                                                                       |
-| `dataType` / `responseType` / `sslVerify` 等 | -        | -       | `uni.request` 的其余入参原样透传                                                       |
+| 字段                                         | 类型                | 默认    | 说明                                                                                   |
+| -------------------------------------------- | ------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `url`                                        | `string \| function` | `''`    | 完整请求路径。有值则**直接使用**（不再拼接 baseUrl），无值则按 `baseUrl + apiUrl` 拼接 |
+| `baseUrl`                                    | `string \| function` | `''` | 本次请求的基础路径（请求级优先于实例级）                                               |
+| `apiUrl`                                     | `string \| function` | `''`    | 接口路径，与 baseUrl 拼接                                                              |
+| `method`                                     | `string`            | `'get'` | 请求方法：get/post/put/delete 等                                                       |
+| `header`                                     | `object`            | `{}`    | 请求头                                                                                 |
+| `timeout`                                    | `number`            | -       | 超时毫秒数                                                                             |
+| `data`                                       | `object`            | `{}`    | body 参数                                                                              |
+| `params`                                     | `object`            | `{}`    | url 参数，自动拼到 query（如 `?a=1&b=2`）                                              |
+| `restful`                                    | `object`            | `{}`    | restful 路径参数                                                                       |
+| `dataType` / `responseType` / `sslVerify` 等 | -                   | -       | `uni.request` 的其余入参原样透传                                                       |
+
+> `url` / `baseUrl` / `apiUrl` 支持同步函数：合并完成后求值一次，必须返回字符串；请求级函数会覆盖实例级。
 
 ### 5.2 缓存 cache
 
@@ -538,6 +553,8 @@ new UniXRequest({
 });
 ```
 
+> `presetErrorConfig` 为对象配置，不支持函数。运行时如需调整文案，可直接修改实例上的 `presetErrorConfig` 字段。
+
 ### 9.2 错误优先级
 
 `priority` 越高越优先（默认 0），相同优先级**后者覆盖前者**：
@@ -559,6 +576,7 @@ new UniXRequest({
 ## 十、Mock 机制
 
 - 只要配置了 `mockConfig` 即生效（不再区分 dev / 正式环境）
+- `mockConfig` 为静态数组，不支持函数；配置项里的 `data` 支持函数
 - `url` 支持字符串或数组，按**正则**匹配请求 url；`method` 可选，缺省匹配任意方法，配置了则需与请求方法一致
 - 配置项里的非控制字段会进入响应体
 - `status` 缺省视为成功（`1`）；显式配置 `status: 0` 可模拟失败
@@ -608,6 +626,8 @@ rewriteConfig: [
   },
 ];
 ```
+
+`rewriteConfig` 为静态数组，不支持函数。
 
 命中后 `response.rewriteHit = true`，打印面板会显示 `<Rewrite>` 标识。
 
@@ -704,7 +724,7 @@ import UniXRequest from "@/uni-x-request";
 
 const uxr = new UniXRequest({
   baseUrl: () => uni.getStorageSync("baseUrl") || "https://api.example.com",
-  apiConfig: () => apiConfig,
+  apiConfig,
   print: true, // 开启打印
   header: { "Content-Type": "application/json" },
   errorTip: true,
@@ -818,7 +838,7 @@ UniXRequest.clearCacheById("myUser");
 src/uni-x-request/
 ├── index.js        # 主类 UniXRequest：请求主流程、钩子、服务树（getApiService/getUrl）、中断与缓存 API
 ├── enum.js         # 常量：请求字段、默认配置、预置错误、默认响应
-├── utils.js        # 工具：类型判断、打印、checkNetwork、buildApiService
+├── utils.js        # 工具：类型判断、深拷贝、配置求值、打印、checkNetwork、buildApiService
 ├── url.js          # URL 处理：restful/params/重写/拼接
 ├── message.js      # 提示体系：loading/confirm/successTip/errorTip/错误优先级
 ├── cache.js        # 缓存：内存+本地存储、throttle/debounce、并发去重
@@ -852,11 +872,19 @@ src/uni-x-request/
 const url = $api.getOrderDetail.getUrl({ restful: { id: "100201" } });
 ```
 
-**Q7：`apiConfig`** **为什么用函数？**
-`apiConfig: () => newApiConfig` 惰性求值，适合"登录后才确定的接口列表/动态环境配置"。
+**Q7：`apiConfig` 支持函数吗？**
+不支持。`apiConfig` 是构建服务树时读取的静态数组。登录/租户变化后需要更新接口列表时，重新赋值并重新构建：
+
+```js
+uxr.apiConfig = newApiConfig;
+const $api = uxr.getApiService();
+```
 
 **Q8：中断一个已完成的请求？**
 无副作用。请求结束后会从注册表注销，`abortRequest` 找不到即空操作。
+
+**Q9：`baseUrl` / `apiUrl` / `url` 的函数什么时候执行？**
+每次 `request()` / `getUrl()` 合并配置后执行一次，结果作为本次请求的快照；同一次请求内不会重复执行。函数必须同步返回字符串。
 
 ---
 

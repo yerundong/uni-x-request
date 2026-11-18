@@ -137,6 +137,8 @@ const omit = (obj, keys) => {
 
 /**
  * @description 深拷贝纯数据（按值快照；函数按引用共享；支持循环引用）
+ * 支持 Date/RegExp/ArrayBuffer/TypedArray/DataView/Map/Set；
+ * File/Blob 为不可变对象，按引用共享
  * 用于响应数据、日志、mock 数据等纯数据场景，访问器会被读取成普通值
  * @param {any} obj 目标数据
  * @param {WeakMap} [seen] 循环引用记录（内部用）
@@ -148,6 +150,43 @@ const deepClone = (obj, seen = new WeakMap()) => {
   if (obj instanceof Date) return new Date(obj);
   if (obj instanceof RegExp) return new RegExp(obj);
 
+  // ArrayBuffer：复制独立内存
+  if (typeof ArrayBuffer !== "undefined") {
+    if (obj instanceof ArrayBuffer) return obj.slice(0);
+
+    // TypedArray / DataView：按当前视图范围复制，避免共享底层 buffer
+    if (ArrayBuffer.isView(obj)) {
+      if (obj instanceof DataView) {
+        return new DataView(
+          obj.buffer.slice(obj.byteOffset, obj.byteOffset + obj.byteLength),
+        );
+      }
+      return new obj.constructor(obj);
+    }
+  }
+
+  // File/Blob 不可变，直接共享引用；File 需要保留 name/lastModified，不能转成普通 Blob
+  if (typeof File !== "undefined" && obj instanceof File) return obj;
+  if (typeof Blob !== "undefined" && obj instanceof Blob) return obj;
+
+  // Map/Set：递归拷贝键值，循环引用由 seen 兜底
+  if (typeof Map !== "undefined" && obj instanceof Map) {
+    const copy = new Map();
+    seen.set(obj, copy);
+    for (const [key, value] of obj) {
+      copy.set(deepClone(key, seen), deepClone(value, seen));
+    }
+    return copy;
+  }
+  if (typeof Set !== "undefined" && obj instanceof Set) {
+    const copy = new Set();
+    seen.set(obj, copy);
+    for (const value of obj) {
+      copy.add(deepClone(value, seen));
+    }
+    return copy;
+  }
+
   const copy = Array.isArray(obj) ? [] : {};
   seen.set(obj, copy);
   for (const key of Object.keys(obj)) {
@@ -157,50 +196,12 @@ const deepClone = (obj, seen = new WeakMap()) => {
 };
 
 /**
- * @description 深拷贝配置对象（保留自有 getter/setter 语义；函数按引用共享；支持循环引用）
- * 访问器按描述符原样搬运、不读取值，保证惰性取值（如 apiConfig 项的 baseUrl getter）能存活到每次请求
- * @param {any} obj 目标数据
- * @param {WeakMap} [seen] 循环引用记录（内部用）
- * @returns {any} 拷贝后的数据
+ * @description 解析配置值：函数类型执行取值，其余类型原样返回
+ * 仅用于明确支持函数形式的配置字段，避免误调用生命周期钩子等函数
+ * @param {any} value 配置值
+ * @returns {any} 配置值
  */
-const deepCloneWithAccessors = (obj, seen = new WeakMap()) => {
-  if (obj === null || typeof obj !== "object") return obj;
-  if (seen.has(obj)) return seen.get(obj); // 循环引用兜底
-  if (obj instanceof Date) return new Date(obj);
-  if (obj instanceof RegExp) return new RegExp(obj);
-
-  const copy = Array.isArray(obj) ? [] : {};
-  seen.set(obj, copy);
-  const descriptors = Object.getOwnPropertyDescriptors(obj);
-  for (const key of Reflect.ownKeys(descriptors)) {
-    const desc = descriptors[key];
-    if ("get" in desc || "set" in desc) {
-      // 访问器：原样搬描述符，保留 getter/setter 语义
-      Object.defineProperty(copy, key, desc);
-    } else {
-      // 数据属性：深克隆值
-      copy[key] = deepCloneWithAccessors(desc.value, seen);
-    }
-  }
-  return copy;
-};
-
-/**
- * @description 按描述符把 sources 的属性定义到 object 上，保留 getter/setter 语义
- * @param {object} object 目标对象
- * {object|null|undefined} sources 源对象（可为多个）
- * @returns {object} 目标对象
- */
-const defineProperties = (object, ...sources) => {
-  for (const source of sources) {
-    if (!source) continue; // 对齐 Object.assign：忽略 null/undefined
-    const descriptors = Object.getOwnPropertyDescriptors(source);
-    for (const key of Object.keys(descriptors)) {
-      Object.defineProperty(object, key, descriptors[key]);
-    }
-  }
-  return object;
-};
+const resolveConfig = (value) => (isFunc(value) ? value() : value);
 
 /**
  * @description 检查网络状态
@@ -357,7 +358,7 @@ const buildApiService = (instance) => {
         }
         // 普通接口方法
         target[name] = (immediateOptions) => {
-          // 合并定义请求配置和即时请求配置
+          // 合并定义请求配置和即时请求配置，得到最终请求配置
           const options = { ...item, ...immediateOptions };
           // 命名空间下的接口记录命名空间路径（一层如 "namespace1"，两层如 "namespace1.namespace2"，以此类推）
           // abort 注册表会据此生成接口全名（namespace.name）作为 key
@@ -366,7 +367,7 @@ const buildApiService = (instance) => {
         };
         // 获取处理后的请求 url
         target[name].getUrl = (immediateOptions) => {
-          // 合并定义请求配置和即时请求配置
+          // 合并定义请求配置和即时请求配置，得到最终请求配置
           const options = { ...item, ...immediateOptions };
           // 与请求入口保持一致，记录命名空间路径
           if (path) options.namespace = path;
@@ -401,8 +402,7 @@ export {
   pick,
   omit,
   deepClone,
-  deepCloneWithAccessors,
-  defineProperties,
+  resolveConfig,
   checkNetwork,
   printRequest,
   buildApiService,

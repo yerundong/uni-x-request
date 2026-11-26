@@ -1,7 +1,7 @@
 import { isValidStr } from "./utils";
 
 // 进行中请求注册表（模块级全局单例，多实例共享）：接口名（或命名空间全名）-> Set<ctx>
-// 用于全局 abortRequest/abortAllRequest 中断；实例隔离中断按 ctx._instance 过滤
+// 用于全局 abortRequest/abortAllRequest 中断；实例隔离中断按 ctx.instance 过滤
 const pendingRequestMap = new Map();
 
 /**
@@ -22,8 +22,8 @@ const registerPendingRequest = (ctx, instance) => {
   const abortKey = getAbortKey(ctx.request);
   if (!isValidStr(abortKey)) return;
   // 记录本次请求登记的 key，供注销时使用；记录所属实例，供实例隔离中断过滤
-  ctx._abortKey = abortKey;
-  ctx._instance = instance;
+  ctx.abortKey = abortKey;
+  ctx.instance = instance;
   const set = pendingRequestMap.get(abortKey) ?? new Set();
   set.add(ctx);
   pendingRequestMap.set(abortKey, set);
@@ -34,14 +34,14 @@ const registerPendingRequest = (ctx, instance) => {
  * @param {object} ctx 请求上下文
  */
 const removePendingRequest = (ctx) => {
-  const abortKey = ctx._abortKey;
+  const abortKey = ctx.abortKey;
   if (!isValidStr(abortKey)) return;
   const set = pendingRequestMap.get(abortKey);
   if (!set) return;
   set.delete(ctx);
   // 该 key 下无进行中请求时删除，避免内存泄漏
   if (set.size === 0) pendingRequestMap.delete(abortKey);
-  ctx._abortKey = "";
+  ctx.abortKey = "";
 };
 
 /**
@@ -79,7 +79,7 @@ const abortRequestByInstance = (name, instance) => {
   if (!set) return;
   // set 中可能混有其他实例的 ctx，只中断并移除指定实例的，不能直接删 key
   for (const ctx of [...set]) {
-    if (ctx._instance !== instance) continue;
+    if (ctx.instance !== instance) continue;
     set.delete(ctx);
     ctx.requestTask?.abort();
   }
@@ -93,7 +93,7 @@ const abortRequestByInstance = (name, instance) => {
 const abortAllRequestByInstance = (instance) => {
   for (const [name, set] of pendingRequestMap) {
     for (const ctx of [...set]) {
-      if (ctx._instance !== instance) continue;
+      if (ctx.instance !== instance) continue;
       set.delete(ctx);
       ctx.requestTask?.abort();
     }

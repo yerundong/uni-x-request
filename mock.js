@@ -40,7 +40,9 @@ const getMockResponse = async (request, mockConfig) => {
 
   // 深拷贝，避免消费者修改响应数据污染 mock 配置，导致同 mock 的后续请求返回脏数据
   mockHitConfig.data = deepClone(
-    isFunc(mockHitConfig.data) ? mockHitConfig.data() : mockHitConfig.data,
+    isFunc(mockHitConfig.data)
+      ? mockHitConfig.data(request)
+      : mockHitConfig.data,
   );
 
   // 剥离 mock 配置的控制字段（enable），避免混入响应数据
